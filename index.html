@@ -506,12 +506,14 @@
 
   function findBodySizeIndex(){
     const chest = state.yourChestCm;
-    let idx = state.sizes.findIndex(s => chest >= s.fitMinCm && chest <= s.fitMaxCm);
+    let idx = state.sizes.findIndex(s => s.fitMaxCm > s.fitMinCm && chest >= s.fitMinCm && chest <= s.fitMaxCm);
     if(idx === -1 && state.sizes.length){
       let best=0, bestDist=Infinity;
       state.sizes.forEach((s,i)=>{
-        const mid = (s.fitMinCm+s.fitMaxCm)/2;
-        const dist = Math.abs(chest-mid);
+        // charts with no to-fit range (just finished measurements) have fitMin===fitMax===0;
+        // fall back to matching on finished chest instead of an undefined midpoint
+        const ref = s.fitMaxCm > s.fitMinCm ? (s.fitMinCm+s.fitMaxCm)/2 : s.chestCm;
+        const dist = Math.abs(chest-ref);
         if(dist<bestDist){bestDist=dist; best=i;}
       });
       idx = best;
@@ -630,15 +632,40 @@
     return null;
   }
 
-  function parsePastedChart(text){
-    const lines = text.split('\n').map(l=>l.trim()).filter(l=>l.length);
+  // some scanned/table charts print cm and in side-by-side per size (interleaved)
+  // instead of as two separate runs of values; when a row has exactly twice the
+  // expected count, take every other value (cm is assumed first, same as elsewhere)
+  function pickCmValues(vals, expectedCount){
+    if(expectedCount > 0 && vals.length === expectedCount * 2){
+      return vals.filter((_,i)=>i%2===0);
+    }
+    return vals;
+  }
 
+  // grid-style charts (e.g. OCR'd from an image) often repeat a "Size" header
+  // row every N columns instead of listing all sizes under one header
+  function splitIntoSizeBlocks(lines){
+    const headerIdxs = [];
+    lines.forEach((l,i)=>{ if(/^size/i.test(l)) headerIdxs.push(i); });
+    if(headerIdxs.length <= 1) return [lines];
+    return headerIdxs.map((start,i)=> lines.slice(start, headerIdxs[i+1] !== undefined ? headerIdxs[i+1] : lines.length));
+  }
+
+  function parseChartBlock(lines){
     let names = [];
     const nameLineIdx = lines.findIndex(l=>/^size/i.test(l));
     if(nameLineIdx!==-1){
-      for(let j=nameLineIdx+1;j<lines.length && j<nameLineIdx+3;j++){
-        const tokens = lines[j].replace(/[()]/g,' ').trim().split(/\s+/).filter(t=>/^[a-zA-Z0-9]+$/.test(t));
-        if(tokens.length>=2){ names = tokens; break; }
+      // size names sometimes sit on the same row as the "Size" label (bordered tables)
+      const sameLineTokens = lines[nameLineIdx]
+        .replace(/^size\w*:?\s*/i,'')
+        .replace(/[()]/g,' ').trim().split(/\s+/).filter(t=>/^[a-zA-Z0-9]+$/.test(t));
+      if(sameLineTokens.length>=2){
+        names = sameLineTokens;
+      } else {
+        for(let j=nameLineIdx+1;j<lines.length && j<nameLineIdx+3;j++){
+          const tokens = lines[j].replace(/[()]/g,' ').trim().split(/\s+/).filter(t=>/^[a-zA-Z0-9]+$/.test(t));
+          if(tokens.length>=2){ names = tokens; break; }
+        }
       }
     }
     if(!names.length){
@@ -655,10 +682,18 @@
     const length = findValueLine(lines, /\blength\b/i, 0);
     const armhole = findValueLine(lines, /armhole/i, 0);
 
-    const fitRanges = fit ? fit.res.ranges : [];
-    const chestVals = chest ? chest.res.plains : [];
-    const lengthVals = length ? length.res.plains : [];
-    const armholeVals = armhole ? armhole.res.plains : [];
+    let fitRanges = fit ? fit.res.ranges : [];
+    let chestVals = chest ? chest.res.plains : [];
+    let lengthVals = length ? length.res.plains : [];
+    let armholeVals = armhole ? armhole.res.plains : [];
+
+    const expected = names.length;
+    chestVals = pickCmValues(chestVals, expected);
+    lengthVals = pickCmValues(lengthVals, expected);
+    armholeVals = pickCmValues(armholeVals, expected);
+    if(expected > 0 && fitRanges.length === expected*2){
+      fitRanges = fitRanges.filter((_,i)=>i%2===0);
+    }
 
     const n = Math.max(fitRanges.length, chestVals.length, names.length, 1);
     if(!names.length || names.length < n){
@@ -676,6 +711,15 @@
         armholeCm: armholeVals[i] !== undefined ? displayToCm(armholeVals[i]) : 0,
       });
     }
+    return sizes;
+  }
+
+  function parsePastedChart(text){
+    const lines = text.split('\n').map(l=>l.trim()).filter(l=>l.length);
+    let sizes = [];
+    splitIntoSizeBlocks(lines).forEach(blockLines => {
+      sizes = sizes.concat(parseChartBlock(blockLines));
+    });
     return sizes;
   }
 
@@ -827,6 +871,66 @@
     s.className = 'import-status' + (kind ? ' '+kind : '');
   }
 
+  // upscale + boost contrast before OCR — helps with small/thin text in
+  // screenshots of bordered size-chart tables
+  function preprocessImageForOCR(file){
+    return new Promise(resolve=>{
+      const img = new Image();
+      img.onload = () => {
+        try{
+          const scale = Math.min(3, Math.max(1, 1800 / img.width));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          for(let i=0;i<d.length;i+=4){
+            const gray = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+            const boosted = Math.min(255, Math.max(0, (gray-128)*1.4+128));
+            d[i]=d[i+1]=d[i+2]=boosted;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          canvas.toBlob(blob => resolve(blob || file), 'image/png');
+        } catch(err){
+          resolve(file);
+        }
+      };
+      img.onerror = () => resolve(file);
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  // Tesseract's own reading order can scramble bordered grid tables (e.g. reading
+  // a column top-to-bottom before moving to the next). Reconstruct rows ourselves
+  // from word bounding boxes, clustering by y-position the same way the PDF
+  // importer already groups text items by their y transform.
+  function reconstructRowsFromWords(words){
+    const items = (words||[])
+      .filter(w => w && w.text && w.text.trim().length && w.bbox)
+      .map(w => ({
+        text: w.text.trim(),
+        x: w.bbox.x0,
+        y: (w.bbox.y0 + w.bbox.y1) / 2,
+        h: Math.max(1, w.bbox.y1 - w.bbox.y0),
+      }));
+    if(!items.length) return null;
+    items.sort((a,b)=>a.y-b.y);
+    const avgH = items.reduce((s,w)=>s+w.h,0) / items.length;
+    const tol = avgH * 0.6;
+    const rows = [];
+    items.forEach(w=>{
+      let row = rows.find(r => Math.abs(r.y - w.y) < tol);
+      if(!row){ row = {y:w.y, n:0, words:[]}; rows.push(row); }
+      row.y = (row.y*row.n + w.y) / (row.n+1);
+      row.n++;
+      row.words.push(w);
+    });
+    rows.sort((a,b)=>a.y-b.y);
+    return rows.map(r => r.words.sort((a,b)=>a.x-b.x).map(w=>w.text).join(' ')).join('\n');
+  }
+
   async function handleImageFile(file){
     if(!file) return;
     const url = URL.createObjectURL(file);
@@ -837,8 +941,10 @@
         setImageStatus('Image reader failed to load — check your internet connection and retry.', 'err');
         return;
       }
-      const result = await Tesseract.recognize(file, 'eng');
-      const text = result.data.text;
+      const processed = await preprocessImageForOCR(file);
+      const result = await Tesseract.recognize(processed, 'eng');
+      const rowText = reconstructRowsFromWords(result.data.words);
+      const text = (rowText && rowText.trim()) ? rowText : result.data.text;
       el('paste-area').value = text.trim();
       const parsed = parsePastedChart(text);
       if(parsed.length){
