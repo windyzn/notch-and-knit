@@ -322,6 +322,7 @@
     <div class="btn-row">
       <button class="btn ghost" id="add-row">+ Add size</button>
       <button class="btn ghost" id="load-example">Load example</button>
+      <button class="btn ghost" id="clear-sizes">Clear all sizes</button>
     </div>
   </div>
 
@@ -703,6 +704,18 @@
 
   el('load-example').addEventListener('click', ()=>{
     state.sizes = exampleSizes.map(s=>({...s}));
+    renderSizeTable();
+    renderRecommendation();
+  });
+
+  el('clear-sizes').addEventListener('click', ()=>{
+    if(state.sizes.length && !confirm('Clear all sizes from the table? This can\'t be undone.')) return;
+    state.sizes = [];
+    el('paste-area').value = '';
+    setPdfStatus('');
+    setImageStatus('');
+    el('image-preview-wrap').innerHTML = '';
+    el('file-drop-label').textContent = 'Click to choose a PDF, or drag one here';
     renderSizeTable();
     renderRecommendation();
   });
