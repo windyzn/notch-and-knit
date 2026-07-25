@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notch &amp; Knit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+<style>
+  :root{
+    --cream:#F2EBDD;
+    --cream-deep:#EAE0CB;
+    --ink:#2B2420;
+    --ink-soft:#5A5048;
+    --mustard:#C08A28;
+    --mustard-deep:#96690F;
+    --juniper:#4E6B4E;
+    --juniper-bg:#E4EBE0;
+    --rust:#A8492E;
+    --rust-bg:#F3E2DC;
+    --line:#D8CCB2;
+    --card:#FBF8F0;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--cream);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    padding:32px 20px 80px;
+  }
+  .wrap{max-width:900px;margin:0 auto;}
+
+  header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:28px;flex-wrap:wrap;gap:16px;}
+  h1{
+    font-family:'Fraunces',serif;
+    font-weight:600;
+    font-size:2.5rem;
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  header p{margin:4px 0 0;color:var(--ink-soft);font-size:0.95rem;}
+
+  .unit-toggle{
+    display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;
+  }
+  .unit-toggle button{
+    border:none;background:transparent;padding:7px 16px;border-radius:999px;font-family:'Inter';font-weight:600;
+    font-size:0.85rem;cursor:pointer;color:var(--ink-soft);
+  }
+  .unit-toggle button.active{background:var(--ink);color:var(--cream);}
+
+  .card{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:24px 28px;
+    margin-bottom:24px;
+  }
+  .card h2{
+    font-family:'Fraunces',serif;
+    font-weight:600;
+    font-size:1.25rem;
+    margin:0 0 4px;
+  }
+  .card .sub{color:var(--ink-soft);font-size:0.88rem;margin:0 0 20px;}
+
+  .eyebrow{
+    text-transform:uppercase;letter-spacing:0.08em;font-size:0.7rem;font-weight:700;color:var(--mustard-deep);
+    margin-bottom:6px;
+  }
+
+  .gauge-row{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start;}
+  .gauge-col{flex:1;min-width:230px;}
+  .field-group{display:flex;gap:12px;margin-bottom:12px;}
+  label{display:block;font-size:0.78rem;color:var(--ink-soft);margin-bottom:4px;font-weight:500;}
+  input[type=text], input[type=number]{
+    width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;
+    font-family:'JetBrains Mono',monospace;font-size:0.95rem;background:#fff;color:var(--ink);
+  }
+  input[type=text]:focus,input[type=number]:focus{outline:2px solid var(--mustard);outline-offset:1px;}
+  .field{flex:1;}
+
+  /* swatch visual */
+  .swatch-visual-row{display:flex;gap:24px;margin-top:20px;flex-wrap:wrap;align-items:flex-end;}
+  .swatch-block{text-align:center;}
+  .swatch-label{font-size:0.78rem;color:var(--ink-soft);margin-bottom:8px;font-weight:600;}
+  .swatch-grid{
+    width:130px;height:130px;border:2px solid var(--ink);background:#fff;
+    display:grid;
+  }
+  .swatch-grid.pattern{border-color:var(--ink-soft);}
+  .swatch-grid.yours{border-color:var(--mustard-deep);}
+  .stitch{
+    border:1px solid rgba(43,36,32,0.15);
+  }
+  .swatch-block.pattern .stitch{background:repeating-linear-gradient(135deg, transparent 0 3px, rgba(90,80,72,0.08) 3px 4px);}
+  .swatch-block.yours .stitch{background:repeating-linear-gradient(135deg, transparent 0 3px, rgba(150,105,15,0.16) 3px 4px);}
+  .swatch-dims{font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--ink-soft);margin-top:6px;}
+
+  .diff-panel{margin-top:20px;}
+  .diff-pill{
+    background:var(--cream-deep);border-radius:12px;padding:16px 18px;
+  }
+  .diff-pill .k{font-size:0.78rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.05em;font-weight:700;}
+  .diff-pill .v{font-family:'JetBrains Mono',monospace;font-size:2rem;font-weight:700;margin-top:2px;}
+  .diff-pill.warn .v{color:var(--rust);}
+  .diff-pill.ok .v{color:var(--juniper);}
+  .diff-pill .note{font-size:0.82rem;color:var(--ink-soft);margin-top:4px;}
+
+  .rows-toggle{
+    margin-top:12px;background:none;border:none;color:var(--ink-soft);font-size:0.8rem;font-weight:600;
+    cursor:pointer;padding:0;text-decoration:underline;text-decoration-color:var(--line);
+  }
+  .rows-detail{display:none;margin-top:12px;}
+  .rows-detail.open{display:block;}
+  .rows-detail .diff-pill{background:transparent;border:1px solid var(--line);padding:10px 14px;}
+  .rows-detail .diff-pill .v{font-size:1.25rem;}
+  .rows-detail .diff-pill .k{font-size:0.7rem;}
+
+  table{width:100%;border-collapse:collapse;margin-top:8px;}
+  th{
+    text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-soft);
+    padding:6px 8px;border-bottom:1px solid var(--line);font-weight:700;
+  }
+  td{padding:5px 6px;border-bottom:1px solid var(--line);}
+  td input{padding:6px 7px;font-size:0.88rem;}
+  tr.body-size td{background:var(--juniper-bg);}
+  tr.recommended td{background:var(--rust-bg);}
+  .row-del{
+    background:none;border:none;color:var(--ink-soft);cursor:pointer;font-size:1rem;padding:4px;
+  }
+  .row-del:hover{color:var(--rust);}
+
+  .btn{
+    background:var(--ink);color:var(--cream);border:none;border-radius:8px;padding:9px 16px;
+    font-weight:600;font-size:0.85rem;cursor:pointer;font-family:'Inter';
+  }
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);}
+  .btn.ghost:hover{border-color:var(--ink);}
+  .btn-row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;}
+
+  .tag{
+    display:inline-block;font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;
+    padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle;
+  }
+  .tag.body{background:var(--juniper);color:#fff;}
+  .tag.rec{background:var(--rust);color:#fff;}
+
+  .result-headline{
+    font-family:'Fraunces',serif;font-size:1.15rem;margin:0 0 4px;
+  }
+  .result-sub{color:var(--ink-soft);font-size:0.88rem;margin:0 0 18px;}
+
+  .note-box{
+    background:var(--cream-deep);border-radius:10px;padding:12px 14px;font-size:0.82rem;color:var(--ink-soft);
+    margin-top:16px;line-height:1.5;
+  }
+  .note-box b{color:var(--ink);}
+
+  .import-tabs{display:flex;gap:8px;margin-bottom:14px;}
+  .import-tabs button{
+    background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 14px;
+    font-size:0.82rem;font-weight:600;color:var(--ink-soft);cursor:pointer;
+  }
+  .import-tabs button.active{background:var(--ink);color:var(--cream);border-color:var(--ink);}
+  .import-panel{display:none;margin-bottom:18px;}
+  .import-panel.active{display:block;}
+  textarea{
+    width:100%;min-height:110px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;
+    font-family:'JetBrains Mono',monospace;font-size:0.82rem;background:#fff;color:var(--ink);resize:vertical;
+  }
+  textarea:focus{outline:2px solid var(--mustard);outline-offset:1px;}
+  .file-drop{
+    border:1.5px dashed var(--line);border-radius:10px;padding:22px;text-align:center;color:var(--ink-soft);
+    font-size:0.85rem;cursor:pointer;background:#fff;
+  }
+  .file-drop:hover{border-color:var(--mustard-deep);}
+  .file-drop input{display:none;}
+  .import-status{font-size:0.8rem;color:var(--ink-soft);margin-top:8px;min-height:1.2em;}
+  .import-status.err{color:var(--rust);}
+  .import-status.ok{color:var(--juniper);}
+  .hint{font-size:0.76rem;color:var(--ink-soft);margin-top:6px;}
+
+  @media (max-width:640px){
+    h1{font-size:1.9rem;}
+    .card{padding:18px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>Notch &amp; Knit</h1>
+      <p>Compare your swatch to a pattern's gauge, then find the size that'll actually fit.</p>
+    </div>
+    <div class="unit-toggle">
+      <button id="unit-cm" class="active">cm</button>
+      <button id="unit-in">in</button>
+    </div>
+  </header>
+
+  <!-- SECTION 1: GAUGE -->
+  <div class="card">
+    <div class="eyebrow">Step 1</div>
+    <h2>Gauge comparison</h2>
+    <p class="sub">Enter the pattern's gauge and what you actually got on your swatch. Same needle size is assumed for both.</p>
+
+    <div class="gauge-row">
+      <div class="gauge-col">
+        <div class="field-group">
+          <div class="field">
+            <label id="lbl-pattern-sts">Pattern stitches per 10cm</label>
+            <input type="number" id="pattern-sts" value="20" step="0.1">
+          </div>
+          <div class="field">
+            <label id="lbl-your-sts">Your stitches per 10cm</label>
+            <input type="number" id="your-sts" value="23" step="0.1">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="swatch-visual-row">
+      <div class="swatch-block pattern">
+        <div class="swatch-label">Pattern gauge</div>
+        <div class="swatch-grid pattern" id="grid-pattern"></div>
+        <div class="swatch-dims" id="dims-pattern"></div>
+      </div>
+      <div class="swatch-block yours">
+        <div class="swatch-label">Your swatch</div>
+        <div class="swatch-grid yours" id="grid-yours"></div>
+        <div class="swatch-dims" id="dims-yours"></div>
+      </div>
+    </div>
+
+    <div class="diff-panel">
+      <div class="diff-pill" id="pill-sts">
+        <div class="k">Stitch gauge</div>
+        <div class="v" id="sts-diff-val">—</div>
+        <div class="note" id="sts-diff-note"></div>
+      </div>
+    </div>
+
+    <button class="rows-toggle" id="rows-toggle-btn">+ Also check row gauge</button>
+    <div class="rows-detail" id="rows-detail">
+      <div class="field-group" style="margin-top:12px;">
+        <div class="field">
+          <label id="lbl-pattern-rows">Pattern rows per 10cm</label>
+          <input type="number" id="pattern-rows" value="28" step="0.1">
+        </div>
+        <div class="field">
+          <label id="lbl-your-rows">Your rows per 10cm</label>
+          <input type="number" id="your-rows" value="32" step="0.1">
+        </div>
+      </div>
+      <div class="diff-pill" id="pill-rows">
+        <div class="k">Row gauge</div>
+        <div class="v" id="rows-diff-val">—</div>
+        <div class="note" id="rows-diff-note"></div>
+      </div>
+      <p class="hint">Row gauge mostly matters for shaping given in row counts. Length worked "to measurement" isn't affected — see the note at the bottom of the page.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 2: SIZE CHART -->
+  <div class="card">
+    <div class="eyebrow">Step 2</div>
+    <h2>Pattern size chart</h2>
+    <p class="sub">Paste in the sizes from your pattern, upload a PDF, or edit the table directly.</p>
+
+    <div class="import-tabs">
+      <button class="active" data-tab="paste">Paste text</button>
+      <button data-tab="pdf">Upload PDF</button>
+      <button data-tab="image">Paste/upload image</button>
+    </div>
+
+    <div class="import-panel active" id="panel-paste">
+      <textarea id="paste-area" placeholder="Paste the size chart section from your pattern here, e.g.:&#10;SIZES&#10;XS (S) M (L) XL (XXL)&#10;To fit chest circumference:&#10;74-81 (82-89) 90-97 (98-107) 108-117 (118-127) cm&#10;...&#10;Finished chest: 85 (91) 99 (109) 121 (131) cm&#10;Total length: 47 (49) 51 (54) 57 (60) cm&#10;Armhole depth: 21 (22) 22 (23) 24 (25) cm"></textarea>
+      <div class="btn-row">
+        <button class="btn" id="parse-paste">Parse into table</button>
+      </div>
+      <p class="hint">Assumes cm values come first when both cm and inches are listed (e.g. "... cm / ... in"). Switch to inches above first if your pattern only lists inches.</p>
+    </div>
+
+    <div class="import-panel" id="panel-pdf">
+      <label class="file-drop" id="file-drop">
+        <span id="file-drop-label">Click to choose a PDF, or drag one here</span>
+        <input type="file" id="pdf-input" accept="application/pdf">
+      </label>
+      <div class="import-status" id="pdf-status"></div>
+    </div>
+
+    <div class="import-panel" id="panel-image">
+      <label class="file-drop" id="image-drop" tabindex="0">
+        <span id="image-drop-label">Click to upload, or paste a screenshot (Ctrl+V / Cmd+V) into this box</span>
+        <input type="file" id="image-input" accept="image/*">
+      </label>
+      <div id="image-preview-wrap"></div>
+      <div class="import-status" id="image-status"></div>
+    </div>
+
+    <table id="size-table">
+      <thead>
+        <tr>
+          <th style="width:14%">Size</th>
+          <th id="th-fitmin" style="width:15%">To-fit min</th>
+          <th id="th-fitmax" style="width:15%">To-fit max</th>
+          <th id="th-chest" style="width:16%">Finished chest</th>
+          <th id="th-length" style="width:16%">Total length</th>
+          <th id="th-armhole" style="width:16%">Armhole depth</th>
+          <th style="width:20px"></th>
+        </tr>
+      </thead>
+      <tbody id="size-tbody"></tbody>
+    </table>
+
+    <div class="btn-row">
+      <button class="btn ghost" id="add-row">+ Add size</button>
+      <button class="btn ghost" id="load-example">Load example</button>
+    </div>
+  </div>
+
+  <!-- SECTION 3: RECOMMENDATION -->
+  <div class="card">
+    <div class="eyebrow">Step 3</div>
+    <h2>Your size recommendation</h2>
+    <p class="sub">Enter your actual chest measurement. We'll account for your gauge mismatch.</p>
+
+    <div class="gauge-col" style="max-width:260px;">
+      <label id="lbl-your-chest">Your chest measurement</label>
+      <input type="number" id="your-chest" value="84" step="0.1">
+    </div>
+
+    <div id="recommendation-output" style="margin-top:20px;"></div>
+  </div>
+
+  <div class="note-box">
+    <b>Note on length:</b> total length and armhole depth are usually knit "to measurement," so your row gauge doesn't change those numbers directly. Row gauge matters where the pattern gives shaping in row counts (e.g. "work 6 rows even, then decrease") — check those against your row gauge separately.
+  </div>
+
+</div>
+
+<script>
+(function(){
+  let unit = 'cm'; // 'cm' | 'in'
+  const CM_PER_IN = 2.54;
+  const SPAN_CM = 10;   // standard swatch report span in cm
+  const SPAN_IN = 4;    // standard swatch report span in inches
+
+  // canonical state, always stored as: gauge -> stitches/rows per 10cm ; measurements -> cm
+  let state = {
+    patternSts10: 20, patternRows10: 28,
+    yourSts10: 23, yourRows10: 32,
+    yourChestCm: 84,
+    sizes: [] // {name, fitMinCm, fitMaxCm, chestCm, lengthCm, armholeCm}
+  };
+
+  const exampleSizes = [
+    {name:'XS', fitMinCm:74, fitMaxCm:81, chestCm:85, lengthCm:47, armholeCm:21},
+    {name:'S',  fitMinCm:82, fitMaxCm:89, chestCm:91, lengthCm:49, armholeCm:22},
+    {name:'M',  fitMinCm:90, fitMaxCm:97, chestCm:99, lengthCm:51, armholeCm:22},
+    {name:'L',  fitMinCm:98, fitMaxCm:107, chestCm:109, lengthCm:54, armholeCm:23},
+    {name:'XL', fitMinCm:108, fitMaxCm:117, chestCm:121, lengthCm:57, armholeCm:24},
+    {name:'XXL',fitMinCm:118, fitMaxCm:127, chestCm:131, lengthCm:60, armholeCm:25},
+  ];
+  state.sizes = exampleSizes.map(s=>({...s}));
+
+  // ---------- unit conversion helpers ----------
+  function cmToDisplay(cm){ return unit==='cm' ? cm : cm / CM_PER_IN; }
+  function displayToCm(v){ return unit==='cm' ? v : v * CM_PER_IN; }
+  function gaugeToDisplay(per10cm){
+    if(unit==='cm') return per10cm;
+    return per10cm * (SPAN_IN*CM_PER_IN/SPAN_CM);
+  }
+  function gaugeFromDisplay(v){
+    if(unit==='cm') return v;
+    return v / (SPAN_IN*CM_PER_IN/SPAN_CM);
+  }
+  function fmt(n, d=1){ return Number(n.toFixed(d)); }
+
+  const el = id => document.getElementById(id);
+
+  function updateLabels(){
+    const span = unit==='cm' ? '10cm' : '4in';
+    el('lbl-pattern-sts').textContent = `Pattern stitches per ${span}`;
+    el('lbl-your-sts').textContent = `Your stitches per ${span}`;
+    el('lbl-pattern-rows').textContent = `Pattern rows per ${span}`;
+    el('lbl-your-rows').textContent = `Your rows per ${span}`;
+    el('lbl-your-chest').textContent = `Your chest measurement (${unit})`;
+    el('th-fitmin').textContent = `To-fit min (${unit})`;
+    el('th-fitmax').textContent = `To-fit max (${unit})`;
+    el('th-chest').textContent = `Finished chest (${unit})`;
+    el('th-length').textContent = `Total length (${unit})`;
+    el('th-armhole').textContent = `Armhole depth (${unit})`;
+  }
+
+  function renderGaugeInputs(){
+    el('pattern-sts').value = fmt(gaugeToDisplay(state.patternSts10));
+    el('your-sts').value = fmt(gaugeToDisplay(state.yourSts10));
+    el('pattern-rows').value = fmt(gaugeToDisplay(state.patternRows10));
+    el('your-rows').value = fmt(gaugeToDisplay(state.yourRows10));
+    el('your-chest').value = fmt(cmToDisplay(state.yourChestCm));
+  }
+
+  function renderSwatchVisual(){
+    const maxCells = 40;
+    const pSts = Math.max(1, Math.round(state.patternSts10));
+    const pRows = Math.max(1, Math.round(state.patternRows10));
+    const ySts = Math.max(1, Math.round(state.yourSts10));
+    const yRows = Math.max(1, Math.round(state.yourRows10));
+
+    function buildGrid(gridEl, cols, rows){
+      cols = Math.min(cols, maxCells); rows = Math.min(rows, maxCells);
+      gridEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      gridEl.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+      gridEl.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      for(let i=0;i<cols*rows;i++){
+        const d = document.createElement('div');
+        d.className='stitch';
+        frag.appendChild(d);
+      }
+      gridEl.appendChild(frag);
+    }
+    buildGrid(el('grid-pattern'), pSts, pRows);
+    buildGrid(el('grid-yours'), ySts, yRows);
+
+    const span = unit==='cm' ? '10cm' : '4in';
+    el('dims-pattern').textContent = `${pSts} sts × ${pRows} rows / ${span}`;
+    el('dims-yours').textContent = `${ySts} sts × ${yRows} rows / ${span}`;
+  }
+
+  function renderDiffPanel(){
+    const stsDiff = (state.yourSts10 - state.patternSts10) / state.patternSts10 * 100;
+    const rowsDiff = (state.yourRows10 - state.patternRows10) / state.patternRows10 * 100;
+
+    function apply(pillId, valId, noteId, diff){
+      const pill = el(pillId);
+      pill.classList.remove('ok','warn');
+      const sign = diff > 0 ? '+' : '';
+      el(valId).textContent = `${sign}${fmt(diff)}%`;
+      if(Math.abs(diff) < 1.5){
+        pill.classList.add('ok');
+        el(noteId).textContent = `Matches gauge`;
+      } else {
+        pill.classList.add('warn');
+        el(noteId).textContent = diff > 0
+          ? `Tighter than pattern — fabric will run smaller`
+          : `Looser than pattern — fabric will run larger`;
+      }
+    }
+    apply('pill-sts','sts-diff-val','sts-diff-note', stsDiff);
+    apply('pill-rows','rows-diff-val','rows-diff-note', rowsDiff);
+  }
+
+  function renderSizeTable(){
+    const tbody = el('size-tbody');
+    tbody.innerHTML = '';
+    state.sizes.forEach((s, i) => {
+      const tr = document.createElement('tr');
+      tr.dataset.index = i;
+      tr.innerHTML = `
+        <td><input type="text" data-field="name" value="${s.name}"></td>
+        <td><input type="number" step="0.1" data-field="fitMinCm" value="${fmt(cmToDisplay(s.fitMinCm))}"></td>
+        <td><input type="number" step="0.1" data-field="fitMaxCm" value="${fmt(cmToDisplay(s.fitMaxCm))}"></td>
+        <td><input type="number" step="0.1" data-field="chestCm" value="${fmt(cmToDisplay(s.chestCm))}"></td>
+        <td><input type="number" step="0.1" data-field="lengthCm" value="${fmt(cmToDisplay(s.lengthCm))}"></td>
+        <td><input type="number" step="0.1" data-field="armholeCm" value="${fmt(cmToDisplay(s.armholeCm))}"></td>
+        <td><button class="row-del" title="Remove size">×</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+    markRows();
+
+    tbody.querySelectorAll('input').forEach(inp=>{
+      inp.addEventListener('input', e=>{
+        const tr = e.target.closest('tr');
+        const idx = Number(tr.dataset.index);
+        const field = e.target.dataset.field;
+        if(field==='name'){
+          state.sizes[idx].name = e.target.value;
+        } else {
+          const v = parseFloat(e.target.value);
+          state.sizes[idx][field] = isNaN(v) ? 0 : displayToCm(v);
+        }
+        renderRecommendation();
+        markRows();
+      });
+    });
+    tbody.querySelectorAll('.row-del').forEach(btn=>{
+      btn.addEventListener('click', e=>{
+        const tr = e.target.closest('tr');
+        const idx = Number(tr.dataset.index);
+        state.sizes.splice(idx,1);
+        renderSizeTable();
+        renderRecommendation();
+      });
+    });
+  }
+
+  function findBodySizeIndex(){
+    const chest = state.yourChestCm;
+    let idx = state.sizes.findIndex(s => chest >= s.fitMinCm && chest <= s.fitMaxCm);
+    if(idx === -1 && state.sizes.length){
+      let best=0, bestDist=Infinity;
+      state.sizes.forEach((s,i)=>{
+        const mid = (s.fitMinCm+s.fitMaxCm)/2;
+        const dist = Math.abs(chest-mid);
+        if(dist<bestDist){bestDist=dist; best=i;}
+      });
+      idx = best;
+    }
+    return idx;
+  }
+
+  function computeRecommendation(){
+    if(!state.sizes.length) return null;
+    const bodyIdx = findBodySizeIndex();
+    const targetChest = state.sizes[bodyIdx].chestCm;
+
+    const rows = state.sizes.map(s=>{
+      const stitchesAtPatternGauge = s.chestCm / SPAN_CM * state.patternSts10;
+      const yourResultChest = stitchesAtPatternGauge / state.yourSts10 * SPAN_CM;
+      return { ...s, yourResultChest, diff: yourResultChest - targetChest };
+    });
+
+    let recIdx = 0, bestDist = Infinity;
+    rows.forEach((r,i)=>{
+      const d = Math.abs(r.diff);
+      if(d<bestDist){bestDist=d; recIdx=i;}
+    });
+
+    return {bodyIdx, targetChest, rows, recIdx};
+  }
+
+  function markRows(){
+    const result = computeRecommendation();
+    if(!result) return;
+    const trs = el('size-tbody').querySelectorAll('tr');
+    trs.forEach((tr,i)=>{
+      tr.classList.remove('body-size','recommended');
+      if(i===result.bodyIdx) tr.classList.add('body-size');
+      if(i===result.recIdx) tr.classList.add('recommended');
+    });
+  }
+
+  function renderRecommendation(){
+    const out = el('recommendation-output');
+    const result = computeRecommendation();
+    if(!result || !state.sizes.length){
+      out.innerHTML = '<p class="sub">Add at least one size above.</p>';
+      return;
+    }
+    const bodySize = state.sizes[result.bodyIdx];
+    const recSize = state.sizes[result.recIdx];
+    const sameSize = result.bodyIdx === result.recIdx;
+    const stsDiff = (state.yourSts10 - state.patternSts10) / state.patternSts10 * 100;
+
+    let headline, sub;
+    if(sameSize){
+      headline = `Make size ${recSize.name} — your gauge is close enough`;
+      sub = `Based on your chest, you'd normally knit ${bodySize.name}. Your gauge mismatch (${fmt(stsDiff)}% on stitches) isn't enough to shift you to a different size.`;
+    } else {
+      headline = `Make size ${recSize.name}, not ${bodySize.name}`;
+      const dir = stsDiff > 0 ? 'tighter' : 'looser';
+      sub = `Your chest (${fmt(cmToDisplay(state.yourChestCm))}${unit}) fits ${bodySize.name} by the pattern's chart. But your stitch gauge is ${fmt(Math.abs(stsDiff))}% ${dir} than the pattern, so knitting ${bodySize.name} as written would come out a different size than intended.`;
+    }
+
+    let rowsHtml = result.rows.map((r,i)=>{
+      const tags = [];
+      if(i===result.bodyIdx) tags.push('<span class="tag body">fits your body</span>');
+      if(i===result.recIdx) tags.push('<span class="tag rec">knit this</span>');
+      return `
+        <tr>
+          <td>${r.name}${tags.join('')}</td>
+          <td>${fmt(cmToDisplay(r.chestCm))} ${unit}</td>
+          <td>${fmt(cmToDisplay(r.yourResultChest))} ${unit}</td>
+          <td style="color:${Math.abs(r.diff) < 1 ? 'var(--juniper)' : (r.diff>0?'var(--rust)':'var(--mustard-deep)')}">
+            ${r.diff>0?'+':''}${fmt(cmToDisplay(r.diff))} ${unit}
+          </td>
+        </tr>`;
+    }).join('');
+
+    out.innerHTML = `
+      <div class="result-headline">${headline}</div>
+      <div class="result-sub">${sub}</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Size</th>
+            <th>Pattern's finished chest</th>
+            <th>Your result if knit at your gauge</th>
+            <th>Diff from target (${fmt(cmToDisplay(result.targetChest))} ${unit})</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  // ---------- paste / PDF parsing ----------
+  function extractNumbersFromLine(line){
+    let text = line.split('/')[0];
+    text = text.replace(/[()]/g,' ');
+    const ranges = [...text.matchAll(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/g)]
+      .map(m=>({min:parseFloat(m[1]),max:parseFloat(m[2])}));
+    const stripped = text.replace(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/g,' ');
+    const plains = [...stripped.matchAll(/\d+(?:\.\d+)?/g)].map(m=>parseFloat(m[0]));
+    return {ranges, plains};
+  }
+
+  function findValueLine(lines, keywordRegex, startIdx){
+    for(let i=startIdx;i<lines.length;i++){
+      if(keywordRegex.test(lines[i])){
+        let res = extractNumbersFromLine(lines[i]);
+        if(res.ranges.length || res.plains.length) return {idx:i, res};
+        for(let j=i+1;j<lines.length && j<i+3;j++){
+          res = extractNumbersFromLine(lines[j]);
+          if(res.ranges.length || res.plains.length) return {idx:j, res};
+        }
+        return {idx:i, res:{ranges:[],plains:[]}};
+      }
+    }
+    return null;
+  }
+
+  function parsePastedChart(text){
+    const lines = text.split('\n').map(l=>l.trim()).filter(l=>l.length);
+
+    let names = [];
+    const nameLineIdx = lines.findIndex(l=>/^size/i.test(l));
+    if(nameLineIdx!==-1){
+      for(let j=nameLineIdx+1;j<lines.length && j<nameLineIdx+3;j++){
+        const tokens = lines[j].replace(/[()]/g,' ').trim().split(/\s+/).filter(t=>/^[a-zA-Z0-9]+$/.test(t));
+        if(tokens.length>=2){ names = tokens; break; }
+      }
+    }
+    if(!names.length){
+      // fallback: scan whole text for a line that looks like a run of size tokens
+      const candidate = lines.find(l=>/\b(XXS|XS|S|M|L|XL|XXL|XXXL)\b/i.test(l) && !/fit|chest|length|armhole|bust/i.test(l));
+      if(candidate){
+        names = candidate.replace(/[()]/g,' ').trim().split(/\s+/).filter(t=>/^[a-zA-Z0-9]+$/.test(t));
+      }
+    }
+
+    const fit = findValueLine(lines, /to.?[- ]?fit/i, 0);
+    const chestStart = fit ? fit.idx+1 : 0;
+    const chest = findValueLine(lines, /(chest|bust)/i, chestStart);
+    const length = findValueLine(lines, /\blength\b/i, 0);
+    const armhole = findValueLine(lines, /armhole/i, 0);
+
+    const fitRanges = fit ? fit.res.ranges : [];
+    const chestVals = chest ? chest.res.plains : [];
+    const lengthVals = length ? length.res.plains : [];
+    const armholeVals = armhole ? armhole.res.plains : [];
+
+    const n = Math.max(fitRanges.length, chestVals.length, names.length, 1);
+    if(!names.length || names.length < n){
+      names = Array.from({length:n}, (_,i)=>names[i] || `Size ${i+1}`);
+    }
+
+    const sizes = [];
+    for(let i=0;i<n;i++){
+      sizes.push({
+        name: names[i] || `Size ${i+1}`,
+        fitMinCm: fitRanges[i] ? displayToCm(fitRanges[i].min) : 0,
+        fitMaxCm: fitRanges[i] ? displayToCm(fitRanges[i].max) : 0,
+        chestCm: chestVals[i] !== undefined ? displayToCm(chestVals[i]) : 0,
+        lengthCm: lengthVals[i] !== undefined ? displayToCm(lengthVals[i]) : 0,
+        armholeCm: armholeVals[i] !== undefined ? displayToCm(armholeVals[i]) : 0,
+      });
+    }
+    return sizes;
+  }
+
+  // ---------- events ----------
+  el('unit-cm').addEventListener('click', ()=>{ if(unit!=='cm'){unit='cm'; el('unit-cm').classList.add('active'); el('unit-in').classList.remove('active'); renderAll();}});
+  el('unit-in').addEventListener('click', ()=>{ if(unit!=='in'){unit='in'; el('unit-in').classList.add('active'); el('unit-cm').classList.remove('active'); renderAll();}});
+
+  el('pattern-sts').addEventListener('input', e=>{ state.patternSts10 = gaugeFromDisplay(parseFloat(e.target.value)||0); renderSwatchVisual(); renderDiffPanel(); renderRecommendation(); markRows(); });
+  el('your-sts').addEventListener('input', e=>{ state.yourSts10 = gaugeFromDisplay(parseFloat(e.target.value)||0); renderSwatchVisual(); renderDiffPanel(); renderRecommendation(); markRows(); });
+  el('pattern-rows').addEventListener('input', e=>{ state.patternRows10 = gaugeFromDisplay(parseFloat(e.target.value)||0); renderSwatchVisual(); renderDiffPanel(); });
+  el('your-rows').addEventListener('input', e=>{ state.yourRows10 = gaugeFromDisplay(parseFloat(e.target.value)||0); renderSwatchVisual(); renderDiffPanel(); });
+
+  el('your-chest').addEventListener('input', e=>{ state.yourChestCm = displayToCm(parseFloat(e.target.value)||0); renderRecommendation(); markRows(); });
+
+  el('rows-toggle-btn').addEventListener('click', ()=>{
+    const detail = el('rows-detail');
+    const open = detail.classList.toggle('open');
+    el('rows-toggle-btn').textContent = open ? '− Hide row gauge' : '+ Also check row gauge';
+  });
+
+  el('add-row').addEventListener('click', ()=>{
+    state.sizes.push({name:'New', fitMinCm:0, fitMaxCm:0, chestCm:0, lengthCm:0, armholeCm:0});
+    renderSizeTable();
+    renderRecommendation();
+  });
+
+  el('load-example').addEventListener('click', ()=>{
+    state.sizes = exampleSizes.map(s=>({...s}));
+    renderSizeTable();
+    renderRecommendation();
+  });
+
+  document.querySelectorAll('.import-tabs button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.import-tabs button').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.import-panel').forEach(p=>p.classList.remove('active'));
+      el('panel-'+btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  el('parse-paste').addEventListener('click', ()=>{
+    const text = el('paste-area').value;
+    if(!text.trim()) return;
+    const parsed = parsePastedChart(text);
+    if(parsed.length){
+      state.sizes = parsed;
+      renderSizeTable();
+      renderRecommendation();
+    }
+  });
+
+  el('file-drop').addEventListener('click', ()=> el('pdf-input').click());
+  el('pdf-input').addEventListener('change', handlePdfFile);
+  el('file-drop').addEventListener('dragover', e=>{ e.preventDefault(); });
+  el('file-drop').addEventListener('drop', e=>{
+    e.preventDefault();
+    if(e.dataTransfer.files.length) handlePdfFile({target:{files:e.dataTransfer.files}});
+  });
+
+  function setPdfStatus(msg, kind){
+    const s = el('pdf-status');
+    s.textContent = msg;
+    s.className = 'import-status' + (kind ? ' '+kind : '');
+  }
+
+  async function handlePdfFile(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    el('file-drop-label').textContent = file.name;
+    setPdfStatus('Reading PDF…');
+    try{
+      if(typeof pdfjsLib === 'undefined'){
+        setPdfStatus('PDF reader failed to load — check your internet connection and retry.', 'err');
+        return;
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+      let fullText = '';
+      for(let p=1; p<=pdf.numPages; p++){
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        // group by y-position to approximate lines
+        const lineMap = {};
+        content.items.forEach(it=>{
+          const y = Math.round(it.transform[5]);
+          lineMap[y] = (lineMap[y] || '') + it.str + ' ';
+        });
+        const ys = Object.keys(lineMap).map(Number).sort((a,b)=>b-a);
+        fullText += ys.map(y=>lineMap[y]).join('\n') + '\n';
+      }
+      el('paste-area').value = fullText.trim();
+      const parsed = parsePastedChart(fullText);
+      if(parsed.length){
+        state.sizes = parsed;
+        renderSizeTable();
+        renderRecommendation();
+        setPdfStatus(`Found ${parsed.length} size(s). Review the table below and adjust if needed — switching to "Paste text" also shows the extracted text.`, 'ok');
+      } else {
+        setPdfStatus('Could not find a size chart in this PDF. Text was extracted into "Paste text" — check it and parse manually.', 'err');
+      }
+    } catch(err){
+      console.error(err);
+      setPdfStatus('Could not read this PDF. Try the "Paste text" tab instead.', 'err');
+    }
+  }
+
+  el('image-drop').addEventListener('click', ()=> el('image-input').click());
+  el('image-input').addEventListener('change', e=> handleImageFile(e.target.files[0]));
+  el('image-drop').addEventListener('dragover', e=>{ e.preventDefault(); });
+  el('image-drop').addEventListener('drop', e=>{
+    e.preventDefault();
+    if(e.dataTransfer.files.length) handleImageFile(e.dataTransfer.files[0]);
+  });
+  el('image-drop').addEventListener('paste', e=> handlePasteEvent(e));
+  document.addEventListener('paste', e=>{
+    if(!el('panel-image').classList.contains('active')) return;
+    if(document.activeElement === el('image-drop')) return; // already handled above
+    handlePasteEvent(e);
+  });
+  function handlePasteEvent(e){
+    const items = e.clipboardData && e.clipboardData.items;
+    if(!items) return;
+    for(const item of items){
+      if(item.type.indexOf('image') !== -1){
+        handleImageFile(item.getAsFile());
+        e.preventDefault();
+        break;
+      }
+    }
+  }
+
+  function setImageStatus(msg, kind){
+    const s = el('image-status');
+    s.textContent = msg;
+    s.className = 'import-status' + (kind ? ' '+kind : '');
+  }
+
+  async function handleImageFile(file){
+    if(!file) return;
+    const url = URL.createObjectURL(file);
+    el('image-preview-wrap').innerHTML = `<img src="${url}" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid var(--line);margin-top:10px;display:block;">`;
+    setImageStatus('Reading image… this can take a few seconds');
+    try{
+      if(typeof Tesseract === 'undefined'){
+        setImageStatus('Image reader failed to load — check your internet connection and retry.', 'err');
+        return;
+      }
+      const result = await Tesseract.recognize(file, 'eng');
+      const text = result.data.text;
+      el('paste-area').value = text.trim();
+      const parsed = parsePastedChart(text);
+      if(parsed.length){
+        state.sizes = parsed;
+        renderSizeTable();
+        renderRecommendation();
+        setImageStatus(`Found ${parsed.length} size(s). Review the table below — OCR isn't perfect, double-check the numbers.`, 'ok');
+      } else {
+        setImageStatus('Could not find a size chart in this image. Extracted text was put in "Paste text" — check it and parse manually.', 'err');
+      }
+    } catch(err){
+      console.error(err);
+      setImageStatus('Could not read this image. Try the "Paste text" tab instead.', 'err');
+    }
+  }
+
+  function renderAll(){
+    updateLabels();
+    renderGaugeInputs();
+    renderSwatchVisual();
+    renderDiffPanel();
+    renderSizeTable();
+    renderRecommendation();
+  }
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
