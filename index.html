@@ -215,11 +215,11 @@
         <div class="field-group">
           <div class="field">
             <label id="lbl-pattern-sts">Pattern stitches per 10cm</label>
-            <input type="number" id="pattern-sts" value="20" step="0.1">
+            <input type="number" id="pattern-sts" placeholder="20" step="0.1">
           </div>
           <div class="field">
             <label id="lbl-your-sts">Your stitches per 10cm</label>
-            <input type="number" id="your-sts" value="23" step="0.1">
+            <input type="number" id="your-sts" placeholder="23" step="0.1">
           </div>
         </div>
       </div>
@@ -251,11 +251,11 @@
       <div class="field-group" style="margin-top:12px;">
         <div class="field">
           <label id="lbl-pattern-rows">Pattern rows per 10cm</label>
-          <input type="number" id="pattern-rows" value="28" step="0.1">
+          <input type="number" id="pattern-rows" placeholder="28" step="0.1">
         </div>
         <div class="field">
           <label id="lbl-your-rows">Your rows per 10cm</label>
-          <input type="number" id="your-rows" value="32" step="0.1">
+          <input type="number" id="your-rows" placeholder="32" step="0.1">
         </div>
       </div>
       <div class="diff-pill" id="pill-rows">
@@ -334,7 +334,7 @@
 
     <div class="gauge-col" style="max-width:260px;">
       <label id="lbl-your-chest">Your chest measurement</label>
-      <input type="number" id="your-chest" value="84" step="0.1">
+      <input type="number" id="your-chest" placeholder="84" step="0.1">
     </div>
 
     <div id="recommendation-output" style="margin-top:20px;"></div>
@@ -354,10 +354,11 @@
   const SPAN_IN = 4;    // standard swatch report span in inches
 
   // canonical state, always stored as: gauge -> stitches/rows per 10cm ; measurements -> cm
+  // 0 means "not entered yet" — inputs start blank with example values as placeholder text
   let state = {
-    patternSts10: 20, patternRows10: 28,
-    yourSts10: 23, yourRows10: 32,
-    yourChestCm: 84,
+    patternSts10: 0, patternRows10: 0,
+    yourSts10: 0, yourRows10: 0,
+    yourChestCm: 0,
     sizes: [] // {name, fitMinCm, fitMaxCm, chestCm, lengthCm, armholeCm}
   };
 
@@ -369,7 +370,6 @@
     {name:'XL', fitMinCm:108, fitMaxCm:117, chestCm:121, lengthCm:57, armholeCm:24},
     {name:'XXL',fitMinCm:118, fitMaxCm:127, chestCm:131, lengthCm:60, armholeCm:25},
   ];
-  state.sizes = exampleSizes.map(s=>({...s}));
 
   // ---------- unit conversion helpers ----------
   function cmToDisplay(cm){ return unit==='cm' ? cm : cm / CM_PER_IN; }
@@ -401,21 +401,29 @@
   }
 
   function renderGaugeInputs(){
-    el('pattern-sts').value = fmt(gaugeToDisplay(state.patternSts10));
-    el('your-sts').value = fmt(gaugeToDisplay(state.yourSts10));
-    el('pattern-rows').value = fmt(gaugeToDisplay(state.patternRows10));
-    el('your-rows').value = fmt(gaugeToDisplay(state.yourRows10));
-    el('your-chest').value = fmt(cmToDisplay(state.yourChestCm));
+    el('pattern-sts').value = state.patternSts10 ? fmt(gaugeToDisplay(state.patternSts10)) : '';
+    el('your-sts').value = state.yourSts10 ? fmt(gaugeToDisplay(state.yourSts10)) : '';
+    el('pattern-rows').value = state.patternRows10 ? fmt(gaugeToDisplay(state.patternRows10)) : '';
+    el('your-rows').value = state.yourRows10 ? fmt(gaugeToDisplay(state.yourRows10)) : '';
+    el('your-chest').value = state.yourChestCm ? fmt(cmToDisplay(state.yourChestCm)) : '';
   }
 
   function renderSwatchVisual(){
     const maxCells = 40;
-    const pSts = Math.max(1, Math.round(state.patternSts10));
-    const pRows = Math.max(1, Math.round(state.patternRows10));
-    const ySts = Math.max(1, Math.round(state.yourSts10));
-    const yRows = Math.max(1, Math.round(state.yourRows10));
+    // row gauge is optional (collapsed by default) — fall back to a square swatch
+    // using the stitch count so the preview still looks reasonable until it's filled in
+    const pSts = state.patternSts10>0 ? Math.max(1, Math.round(state.patternSts10)) : 0;
+    const pRows = pSts ? (state.patternRows10>0 ? Math.max(1, Math.round(state.patternRows10)) : pSts) : 0;
+    const ySts = state.yourSts10>0 ? Math.max(1, Math.round(state.yourSts10)) : 0;
+    const yRows = ySts ? (state.yourRows10>0 ? Math.max(1, Math.round(state.yourRows10)) : ySts) : 0;
 
     function buildGrid(gridEl, cols, rows){
+      if(!cols || !rows){
+        gridEl.style.gridTemplateColumns = '';
+        gridEl.style.gridTemplateRows = '';
+        gridEl.innerHTML = '';
+        return;
+      }
       cols = Math.min(cols, maxCells); rows = Math.min(rows, maxCells);
       gridEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
       gridEl.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
@@ -432,17 +440,24 @@
     buildGrid(el('grid-yours'), ySts, yRows);
 
     const span = unit==='cm' ? '10cm' : '4in';
-    el('dims-pattern').textContent = `${pSts} sts × ${pRows} rows / ${span}`;
-    el('dims-yours').textContent = `${ySts} sts × ${yRows} rows / ${span}`;
+    el('dims-pattern').textContent = pSts ? `${pSts} sts × ${pRows} rows / ${span}` : 'Enter gauge above';
+    el('dims-yours').textContent = ySts ? `${ySts} sts × ${yRows} rows / ${span}` : 'Enter gauge above';
   }
 
   function renderDiffPanel(){
-    const stsDiff = (state.yourSts10 - state.patternSts10) / state.patternSts10 * 100;
-    const rowsDiff = (state.yourRows10 - state.patternRows10) / state.patternRows10 * 100;
+    const haveSts = state.patternSts10>0 && state.yourSts10>0;
+    const haveRows = state.patternRows10>0 && state.yourRows10>0;
+    const stsDiff = haveSts ? (state.yourSts10 - state.patternSts10) / state.patternSts10 * 100 : null;
+    const rowsDiff = haveRows ? (state.yourRows10 - state.patternRows10) / state.patternRows10 * 100 : null;
 
     function apply(pillId, valId, noteId, diff){
       const pill = el(pillId);
       pill.classList.remove('ok','warn');
+      if(diff === null){
+        el(valId).textContent = '—';
+        el(noteId).textContent = 'Enter both gauges above';
+        return;
+      }
       const sign = diff > 0 ? '+' : '';
       el(valId).textContent = `${sign}${fmt(diff)}%`;
       if(Math.abs(diff) < 1.5){
@@ -523,6 +538,7 @@
 
   function computeRecommendation(){
     if(!state.sizes.length) return null;
+    if(!(state.patternSts10>0 && state.yourSts10>0 && state.yourChestCm>0)) return null;
     const bodyIdx = findBodySizeIndex();
     const targetChest = state.sizes[bodyIdx].chestCm;
 
@@ -543,10 +559,10 @@
 
   function markRows(){
     const result = computeRecommendation();
-    if(!result) return;
     const trs = el('size-tbody').querySelectorAll('tr');
+    trs.forEach(tr => tr.classList.remove('body-size','recommended'));
+    if(!result) return;
     trs.forEach((tr,i)=>{
-      tr.classList.remove('body-size','recommended');
       if(i===result.bodyIdx) tr.classList.add('body-size');
       if(i===result.recIdx) tr.classList.add('recommended');
     });
@@ -554,8 +570,20 @@
 
   function renderRecommendation(){
     const out = el('recommendation-output');
+    if(!state.sizes.length){
+      out.innerHTML = '<p class="sub">Add at least one size above.</p>';
+      return;
+    }
+    if(!(state.patternSts10>0 && state.yourSts10>0)){
+      out.innerHTML = '<p class="sub">Enter your gauge in Step 1 to see a recommendation.</p>';
+      return;
+    }
+    if(!(state.yourChestCm>0)){
+      out.innerHTML = '<p class="sub">Enter your chest measurement above.</p>';
+      return;
+    }
     const result = computeRecommendation();
-    if(!result || !state.sizes.length){
+    if(!result){
       out.innerHTML = '<p class="sub">Add at least one size above.</p>';
       return;
     }
