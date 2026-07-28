@@ -280,7 +280,7 @@
     </div>
 
     <div class="import-panel active" id="panel-paste">
-      <textarea id="paste-area" placeholder="Paste the size chart section from your pattern here, e.g.:&#10;SIZES&#10;XS (S) M (L) XL (XXL)&#10;To fit chest circumference:&#10;74-81 (82-89) 90-97 (98-107) 108-117 (118-127) cm&#10;...&#10;Finished chest: 85 (91) 99 (109) 121 (131) cm&#10;Total length: 47 (49) 51 (54) 57 (60) cm&#10;Armhole depth: 21 (22) 22 (23) 24 (25) cm"></textarea>
+      <textarea id="paste-area" placeholder="Paste the size chart section from your pattern here, e.g.:&#10;SIZES&#10;XS (S) M (L) XL (XXL)&#10;Finished chest: 85 (91) 99 (109) 121 (131) cm&#10;Finished waist: 79 (85) 93 (103) 115 (125) cm&#10;Finished hip: 89 (95) 103 (113) 125 (135) cm&#10;Total length: 47 (49) 51 (54) 57 (60) cm"></textarea>
       <div class="btn-row">
         <button class="btn" id="parse-paste">Parse into table</button>
       </div>
@@ -307,12 +307,11 @@
     <table id="size-table">
       <thead>
         <tr>
-          <th style="width:14%">Size</th>
-          <th id="th-fitmin" style="width:15%">To-fit min</th>
-          <th id="th-fitmax" style="width:15%">To-fit max</th>
-          <th id="th-chest" style="width:16%">Finished chest</th>
-          <th id="th-length" style="width:16%">Total length</th>
-          <th id="th-armhole" style="width:16%">Armhole depth</th>
+          <th style="width:16%">Size</th>
+          <th id="th-chest" style="width:19%">Finished chest</th>
+          <th id="th-waist" style="width:19%">Finished waist</th>
+          <th id="th-hip" style="width:19%">Finished hip</th>
+          <th id="th-length" style="width:19%">Total length</th>
           <th style="width:20px"></th>
         </tr>
       </thead>
@@ -330,18 +329,28 @@
   <div class="card">
     <div class="eyebrow">Step 3</div>
     <h2>Your size recommendation</h2>
-    <p class="sub">Enter your actual chest measurement. We'll account for your gauge mismatch.</p>
+    <p class="sub">Enter your actual measurements — chest at minimum, waist and hip if you have them. We'll account for your gauge mismatch and remember these for next time.</p>
 
-    <div class="gauge-col" style="max-width:260px;">
-      <label id="lbl-your-chest">Your chest measurement</label>
-      <input type="number" id="your-chest" placeholder="84" step="0.1">
+    <div class="field-group" style="max-width:600px;">
+      <div class="field">
+        <label id="lbl-your-chest">Your chest measurement</label>
+        <input type="number" id="your-chest" placeholder="84" step="0.1">
+      </div>
+      <div class="field">
+        <label id="lbl-your-waist">Your waist measurement</label>
+        <input type="number" id="your-waist" placeholder="72" step="0.1">
+      </div>
+      <div class="field">
+        <label id="lbl-your-hip">Your hip measurement</label>
+        <input type="number" id="your-hip" placeholder="92" step="0.1">
+      </div>
     </div>
 
     <div id="recommendation-output" style="margin-top:20px;"></div>
   </div>
 
   <div class="note-box">
-    <b>Note on length:</b> total length and armhole depth are usually knit "to measurement," so your row gauge doesn't change those numbers directly. Row gauge matters where the pattern gives shaping in row counts (e.g. "work 6 rows even, then decrease") — check those against your row gauge separately.
+    <b>Note on length:</b> total length is usually knit "to measurement," so your row gauge doesn't change that number directly. Row gauge matters where the pattern gives shaping in row counts (e.g. "work 6 rows even, then decrease") — check those against your row gauge separately.
   </div>
 
 </div>
@@ -358,18 +367,38 @@
   let state = {
     patternSts10: 0, patternRows10: 0,
     yourSts10: 0, yourRows10: 0,
-    yourChestCm: 0,
-    sizes: [] // {name, fitMinCm, fitMaxCm, chestCm, lengthCm, armholeCm}
+    yourChestCm: 0, yourWaistCm: 0, yourHipCm: 0,
+    sizes: [] // {name, chestCm, waistCm, hipCm, lengthCm}
   };
 
   const exampleSizes = [
-    {name:'XS', fitMinCm:74, fitMaxCm:81, chestCm:85, lengthCm:47, armholeCm:21},
-    {name:'S',  fitMinCm:82, fitMaxCm:89, chestCm:91, lengthCm:49, armholeCm:22},
-    {name:'M',  fitMinCm:90, fitMaxCm:97, chestCm:99, lengthCm:51, armholeCm:22},
-    {name:'L',  fitMinCm:98, fitMaxCm:107, chestCm:109, lengthCm:54, armholeCm:23},
-    {name:'XL', fitMinCm:108, fitMaxCm:117, chestCm:121, lengthCm:57, armholeCm:24},
-    {name:'XXL',fitMinCm:118, fitMaxCm:127, chestCm:131, lengthCm:60, armholeCm:25},
+    {name:'XS', chestCm:85, waistCm:79, hipCm:89, lengthCm:47},
+    {name:'S',  chestCm:91, waistCm:85, hipCm:95, lengthCm:49},
+    {name:'M',  chestCm:99, waistCm:93, hipCm:103, lengthCm:51},
+    {name:'L',  chestCm:109, waistCm:103, hipCm:113, lengthCm:54},
+    {name:'XL', chestCm:121, waistCm:115, hipCm:125, lengthCm:57},
+    {name:'XXL',chestCm:131, waistCm:125, hipCm:135, lengthCm:60},
   ];
+
+  const MEASUREMENTS_STORAGE_KEY = 'notchAndKnitMeasurements';
+  function loadSavedMeasurements(){
+    try{
+      const raw = localStorage.getItem(MEASUREMENTS_STORAGE_KEY);
+      if(!raw) return;
+      const saved = JSON.parse(raw);
+      if(saved.yourChestCm>0) state.yourChestCm = saved.yourChestCm;
+      if(saved.yourWaistCm>0) state.yourWaistCm = saved.yourWaistCm;
+      if(saved.yourHipCm>0) state.yourHipCm = saved.yourHipCm;
+    } catch(err){ /* localStorage unavailable or corrupt — start blank */ }
+  }
+  function saveMeasurements(){
+    try{
+      localStorage.setItem(MEASUREMENTS_STORAGE_KEY, JSON.stringify({
+        yourChestCm: state.yourChestCm, yourWaistCm: state.yourWaistCm, yourHipCm: state.yourHipCm,
+      }));
+    } catch(err){ /* localStorage unavailable (e.g. private browsing) — ignore */ }
+  }
+  loadSavedMeasurements();
 
   // ---------- unit conversion helpers ----------
   function cmToDisplay(cm){ return unit==='cm' ? cm : cm / CM_PER_IN; }
@@ -393,11 +422,12 @@
     el('lbl-pattern-rows').textContent = `Pattern rows per ${span}`;
     el('lbl-your-rows').textContent = `Your rows per ${span}`;
     el('lbl-your-chest').textContent = `Your chest measurement (${unit})`;
-    el('th-fitmin').textContent = `To-fit min (${unit})`;
-    el('th-fitmax').textContent = `To-fit max (${unit})`;
+    el('lbl-your-waist').textContent = `Your waist measurement (${unit})`;
+    el('lbl-your-hip').textContent = `Your hip measurement (${unit})`;
     el('th-chest').textContent = `Finished chest (${unit})`;
+    el('th-waist').textContent = `Finished waist (${unit})`;
+    el('th-hip').textContent = `Finished hip (${unit})`;
     el('th-length').textContent = `Total length (${unit})`;
-    el('th-armhole').textContent = `Armhole depth (${unit})`;
   }
 
   function renderGaugeInputs(){
@@ -406,6 +436,8 @@
     el('pattern-rows').value = state.patternRows10 ? fmt(gaugeToDisplay(state.patternRows10)) : '';
     el('your-rows').value = state.yourRows10 ? fmt(gaugeToDisplay(state.yourRows10)) : '';
     el('your-chest').value = state.yourChestCm ? fmt(cmToDisplay(state.yourChestCm)) : '';
+    el('your-waist').value = state.yourWaistCm ? fmt(cmToDisplay(state.yourWaistCm)) : '';
+    el('your-hip').value = state.yourHipCm ? fmt(cmToDisplay(state.yourHipCm)) : '';
   }
 
   function renderSwatchVisual(){
@@ -482,11 +514,10 @@
       tr.dataset.index = i;
       tr.innerHTML = `
         <td><input type="text" data-field="name" value="${s.name}"></td>
-        <td><input type="number" step="0.1" data-field="fitMinCm" value="${fmt(cmToDisplay(s.fitMinCm))}"></td>
-        <td><input type="number" step="0.1" data-field="fitMaxCm" value="${fmt(cmToDisplay(s.fitMaxCm))}"></td>
         <td><input type="number" step="0.1" data-field="chestCm" value="${fmt(cmToDisplay(s.chestCm))}"></td>
+        <td><input type="number" step="0.1" data-field="waistCm" value="${fmt(cmToDisplay(s.waistCm))}"></td>
+        <td><input type="number" step="0.1" data-field="hipCm" value="${fmt(cmToDisplay(s.hipCm))}"></td>
         <td><input type="number" step="0.1" data-field="lengthCm" value="${fmt(cmToDisplay(s.lengthCm))}"></td>
-        <td><input type="number" step="0.1" data-field="armholeCm" value="${fmt(cmToDisplay(s.armholeCm))}"></td>
         <td><button class="row-del" title="Remove size">×</button></td>
       `;
       tbody.appendChild(tr);
@@ -519,42 +550,45 @@
     });
   }
 
-  function findBodySizeIndex(){
-    const chest = state.yourChestCm;
-    let idx = state.sizes.findIndex(s => s.fitMaxCm > s.fitMinCm && chest >= s.fitMinCm && chest <= s.fitMaxCm);
-    if(idx === -1 && state.sizes.length){
-      let best=0, bestDist=Infinity;
-      state.sizes.forEach((s,i)=>{
-        // charts with no to-fit range (just finished measurements) have fitMin===fitMax===0;
-        // fall back to matching on finished chest instead of an undefined midpoint
-        const ref = s.fitMaxCm > s.fitMinCm ? (s.fitMinCm+s.fitMaxCm)/2 : s.chestCm;
-        const dist = Math.abs(chest-ref);
-        if(dist<bestDist){bestDist=dist; best=i;}
-      });
-      idx = best;
-    }
-    return idx;
+  // compare a size's chest/waist/hip against the user's own measurements —
+  // only dimensions where both the chart and the user have a value count.
+  // `factor` scales the size's stated measurements first, so the same helper
+  // handles both "as written" and "as your gauge will actually knit it".
+  const MEASURE_DIMS = ['chestCm','waistCm','hipCm'];
+  function measureDiffs(size, user, factor){
+    const diffs = {};
+    MEASURE_DIMS.forEach(dim=>{
+      diffs[dim] = (size[dim]>0 && user[dim]>0) ? (size[dim]*factor - user[dim]) : null;
+    });
+    return diffs;
+  }
+  function avgAbsDiff(diffs){
+    const vals = MEASURE_DIMS.map(d=>diffs[d]).filter(v=>v!==null).map(Math.abs);
+    return vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : Infinity;
   }
 
   function computeRecommendation(){
     if(!state.sizes.length) return null;
-    if(!(state.patternSts10>0 && state.yourSts10>0 && state.yourChestCm>0)) return null;
-    const bodyIdx = findBodySizeIndex();
-    const targetChest = state.sizes[bodyIdx].chestCm;
+    const user = {chestCm: state.yourChestCm, waistCm: state.yourWaistCm, hipCm: state.yourHipCm};
+    if(!(user.chestCm>0 || user.waistCm>0 || user.hipCm>0)) return null;
+
+    const haveGauge = state.patternSts10>0 && state.yourSts10>0;
+    const gaugeFactor = haveGauge ? state.patternSts10 / state.yourSts10 : 1;
 
     const rows = state.sizes.map(s=>{
-      const stitchesAtPatternGauge = s.chestCm / SPAN_CM * state.patternSts10;
-      const yourResultChest = stitchesAtPatternGauge / state.yourSts10 * SPAN_CM;
-      return { ...s, yourResultChest, diff: yourResultChest - targetChest };
+      const statedDiffs = measureDiffs(s, user, 1);
+      const gaugeDiffs = measureDiffs(s, user, gaugeFactor);
+      return { ...s, statedDiffs, gaugeDiffs, statedScore: avgAbsDiff(statedDiffs), gaugeScore: avgAbsDiff(gaugeDiffs) };
     });
+    if(rows.every(r=>r.statedScore===Infinity)) return null;
 
-    let recIdx = 0, bestDist = Infinity;
+    let bodyIdx = 0, recIdx = 0, bestStated = Infinity, bestGauge = Infinity;
     rows.forEach((r,i)=>{
-      const d = Math.abs(r.diff);
-      if(d<bestDist){bestDist=d; recIdx=i;}
+      if(r.statedScore<bestStated){ bestStated=r.statedScore; bodyIdx=i; }
+      if(r.gaugeScore<bestGauge){ bestGauge=r.gaugeScore; recIdx=i; }
     });
 
-    return {bodyIdx, targetChest, rows, recIdx};
+    return {bodyIdx, recIdx, rows, haveGauge};
   }
 
   function markRows(){
@@ -568,38 +602,39 @@
     });
   }
 
+  function diffCell(diff){
+    if(diff===null) return '<td>—</td>';
+    const color = Math.abs(diff) < 1 ? 'var(--juniper)' : (diff>0?'var(--rust)':'var(--mustard-deep)');
+    return `<td style="color:${color}">${diff>0?'+':''}${fmt(cmToDisplay(diff))} ${unit}</td>`;
+  }
+
   function renderRecommendation(){
     const out = el('recommendation-output');
     if(!state.sizes.length){
       out.innerHTML = '<p class="sub">Add at least one size above.</p>';
       return;
     }
-    if(!(state.patternSts10>0 && state.yourSts10>0)){
-      out.innerHTML = '<p class="sub">Enter your gauge in Step 1 to see a recommendation.</p>';
-      return;
-    }
-    if(!(state.yourChestCm>0)){
-      out.innerHTML = '<p class="sub">Enter your chest measurement above.</p>';
-      return;
-    }
     const result = computeRecommendation();
     if(!result){
-      out.innerHTML = '<p class="sub">Add at least one size above.</p>';
+      out.innerHTML = '<p class="sub">Enter at least one of your measurements above.</p>';
       return;
     }
     const bodySize = state.sizes[result.bodyIdx];
     const recSize = state.sizes[result.recIdx];
-    const sameSize = result.bodyIdx === result.recIdx;
-    const stsDiff = (state.yourSts10 - state.patternSts10) / state.patternSts10 * 100;
+    const sameSize = result.bodyIdx === result.recIdx || !result.haveGauge;
+    const stsDiff = result.haveGauge ? (state.yourSts10 - state.patternSts10) / state.patternSts10 * 100 : null;
 
     let headline, sub;
-    if(sameSize){
+    if(!result.haveGauge){
+      headline = `Make size ${recSize.name}`;
+      sub = `Based on your measurements, ${recSize.name} is the closest match to the pattern's stated finished measurements. Enter your gauge in Step 1 to see whether a gauge mismatch shifts this recommendation.`;
+    } else if(sameSize){
       headline = `Make size ${recSize.name} — your gauge is close enough`;
-      sub = `Based on your chest, you'd normally knit ${bodySize.name}. Your gauge mismatch (${fmt(stsDiff)}% on stitches) isn't enough to shift you to a different size.`;
+      sub = `Based on your measurements, you'd normally knit ${bodySize.name}. Your gauge mismatch (${fmt(stsDiff)}% on stitches) isn't enough to shift you to a different size.`;
     } else {
       headline = `Make size ${recSize.name}, not ${bodySize.name}`;
       const dir = stsDiff > 0 ? 'tighter' : 'looser';
-      sub = `Your chest (${fmt(cmToDisplay(state.yourChestCm))}${unit}) fits ${bodySize.name} by the pattern's chart. But your stitch gauge is ${fmt(Math.abs(stsDiff))}% ${dir} than the pattern, so knitting ${bodySize.name} as written would come out a different size than intended.`;
+      sub = `Your measurements best match ${bodySize.name} on the pattern's chart. But your stitch gauge is ${fmt(Math.abs(stsDiff))}% ${dir} than the pattern, so knitting ${bodySize.name} as written would come out a different size than intended.`;
     }
 
     let rowsHtml = result.rows.map((r,i)=>{
@@ -609,11 +644,9 @@
       return `
         <tr>
           <td>${r.name}${tags.join('')}</td>
-          <td>${fmt(cmToDisplay(r.chestCm))} ${unit}</td>
-          <td>${fmt(cmToDisplay(r.yourResultChest))} ${unit}</td>
-          <td style="color:${Math.abs(r.diff) < 1 ? 'var(--juniper)' : (r.diff>0?'var(--rust)':'var(--mustard-deep)')}">
-            ${r.diff>0?'+':''}${fmt(cmToDisplay(r.diff))} ${unit}
-          </td>
+          ${diffCell(r.gaugeDiffs.chestCm)}
+          ${diffCell(r.gaugeDiffs.waistCm)}
+          ${diffCell(r.gaugeDiffs.hipCm)}
         </tr>`;
     }).join('');
 
@@ -624,9 +657,9 @@
         <thead>
           <tr>
             <th>Size</th>
-            <th>Pattern's finished chest</th>
-            <th>Your result if knit at your gauge</th>
-            <th>Diff from target (${fmt(cmToDisplay(result.targetChest))} ${unit})</th>
+            <th>Chest diff from you${result.haveGauge ? ' (at your gauge)' : ''}</th>
+            <th>Waist diff from you${result.haveGauge ? ' (at your gauge)' : ''}</th>
+            <th>Hip diff from you${result.haveGauge ? ' (at your gauge)' : ''}</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -698,32 +731,34 @@
     }
     if(!names.length){
       // fallback: scan whole text for a line that looks like a run of size tokens
-      const candidate = lines.find(l=>/\b(XXS|XS|S|M|L|XL|XXL|XXXL)\b/i.test(l) && !/fit|chest|length|armhole|bust/i.test(l));
+      const candidate = lines.find(l=>/\b(XXS|XS|S|M|L|XL|XXL|XXXL)\b/i.test(l) && !/fit|chest|length|waist|hip|bust/i.test(l));
       if(candidate){
         names = candidate.replace(/[()]/g,' ').trim().split(/\s+/).filter(t=>/^[a-zA-Z0-9]+$/.test(t));
       }
     }
 
+    // a "to fit" line has no numeric data we keep, but its label often contains
+    // "chest" too (e.g. "To fit chest circumference") — skip past it so the chest
+    // search below doesn't grab those body-measurement ranges instead
     const fit = findValueLine(lines, /to.?[- ]?fit/i, 0);
     const chestStart = fit ? fit.idx+1 : 0;
     const chest = findValueLine(lines, /(chest|bust)/i, chestStart);
+    const waist = findValueLine(lines, /\bwaist\b/i, 0);
+    const hip = findValueLine(lines, /\bhips?\b/i, 0);
     const length = findValueLine(lines, /\blength\b/i, 0);
-    const armhole = findValueLine(lines, /armhole/i, 0);
 
-    let fitRanges = fit ? fit.res.ranges : [];
     let chestVals = chest ? chest.res.plains : [];
+    let waistVals = waist ? waist.res.plains : [];
+    let hipVals = hip ? hip.res.plains : [];
     let lengthVals = length ? length.res.plains : [];
-    let armholeVals = armhole ? armhole.res.plains : [];
 
     const expected = names.length;
     chestVals = pickCmValues(chestVals, expected);
+    waistVals = pickCmValues(waistVals, expected);
+    hipVals = pickCmValues(hipVals, expected);
     lengthVals = pickCmValues(lengthVals, expected);
-    armholeVals = pickCmValues(armholeVals, expected);
-    if(expected > 0 && fitRanges.length === expected*2){
-      fitRanges = fitRanges.filter((_,i)=>i%2===0);
-    }
 
-    const n = Math.max(fitRanges.length, chestVals.length, names.length, 1);
+    const n = Math.max(chestVals.length, names.length, 1);
     if(!names.length || names.length < n){
       names = Array.from({length:n}, (_,i)=>names[i] || `Size ${i+1}`);
     }
@@ -732,11 +767,10 @@
     for(let i=0;i<n;i++){
       sizes.push({
         name: names[i] || `Size ${i+1}`,
-        fitMinCm: fitRanges[i] ? displayToCm(fitRanges[i].min) : 0,
-        fitMaxCm: fitRanges[i] ? displayToCm(fitRanges[i].max) : 0,
         chestCm: chestVals[i] !== undefined ? displayToCm(chestVals[i]) : 0,
+        waistCm: waistVals[i] !== undefined ? displayToCm(waistVals[i]) : 0,
+        hipCm: hipVals[i] !== undefined ? displayToCm(hipVals[i]) : 0,
         lengthCm: lengthVals[i] !== undefined ? displayToCm(lengthVals[i]) : 0,
-        armholeCm: armholeVals[i] !== undefined ? displayToCm(armholeVals[i]) : 0,
       });
     }
     return sizes;
@@ -760,7 +794,17 @@
   el('pattern-rows').addEventListener('input', e=>{ state.patternRows10 = gaugeFromDisplay(parseFloat(e.target.value)||0); renderSwatchVisual(); renderDiffPanel(); });
   el('your-rows').addEventListener('input', e=>{ state.yourRows10 = gaugeFromDisplay(parseFloat(e.target.value)||0); renderSwatchVisual(); renderDiffPanel(); });
 
-  el('your-chest').addEventListener('input', e=>{ state.yourChestCm = displayToCm(parseFloat(e.target.value)||0); renderRecommendation(); markRows(); });
+  function onYourMeasurementInput(field){
+    return e=>{
+      state[field] = displayToCm(parseFloat(e.target.value)||0);
+      saveMeasurements();
+      renderRecommendation();
+      markRows();
+    };
+  }
+  el('your-chest').addEventListener('input', onYourMeasurementInput('yourChestCm'));
+  el('your-waist').addEventListener('input', onYourMeasurementInput('yourWaistCm'));
+  el('your-hip').addEventListener('input', onYourMeasurementInput('yourHipCm'));
 
   el('rows-toggle-btn').addEventListener('click', ()=>{
     const detail = el('rows-detail');
@@ -769,7 +813,7 @@
   });
 
   el('add-row').addEventListener('click', ()=>{
-    state.sizes.push({name:'New', fitMinCm:0, fitMaxCm:0, chestCm:0, lengthCm:0, armholeCm:0});
+    state.sizes.push({name:'New', chestCm:0, waistCm:0, hipCm:0, lengthCm:0});
     renderSizeTable();
     renderRecommendation();
   });
